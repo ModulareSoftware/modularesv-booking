@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { supabase, Client, Reservation, PACKAGES, SLOTS, fmtDate, daysLeft, getVigencyEnd, ADMIN_EMAIL, isSunday, countsAgainstQuota, displayName, fmt$, DEPOSIT_STATUS, DepositStatus, quotaDate, RENEWAL_WINDOW_DAYS, daysUntil, fmtShort, CONTRACT_STATUS, renewalContractNumber, Package } from '@/lib/supabase'
+import { supabase, Client, Reservation, PACKAGES, SLOTS, fmtDate, daysLeft, getVigencyEnd, ADMIN_EMAIL, isSunday, countsAgainstQuota, displayName, fmt$, DEPOSIT_STATUS, DepositStatus, quotaDate, nextQuotaMonth, RENEWAL_WINDOW_DAYS, daysUntil, fmtShort, CONTRACT_STATUS, renewalContractNumber, Package } from '@/lib/supabase'
 import { BillHeader, BillLine } from '@/components/BillLine'
 
 const ADMIN_SECRET = 'Modular2024!'
@@ -1327,7 +1327,7 @@ function ClientRow({ c, contract, contractMonth, used, total, remaining, nights,
                   {monthNights > 0 && <span>· {monthNights} noches</span>}
                   {monthSundays > 0 && <span>· {monthSundays} domingos</span>}
                   {monthExtras > 0 && <span className="text-orange-500">· {monthExtras} extra{monthExtras > 1 ? 's' : ''}</span>}
-                  {advancedOut > 0 && <span className="text-purple-500">· +{advancedOut} tomado{advancedOut > 1 ? 's' : ''} del mes {m + 1}</span>}
+                  {advancedOut > 0 && <span className="text-purple-500">· +{advancedOut} tomado{advancedOut > 1 ? 's' : ''} {m < 3 ? `del mes ${m + 1}` : 'de la renovación'}</span>}
                   {advancedIn > 0 && <span className="text-purple-500">· {advancedIn} usado{advancedIn > 1 ? 's' : ''} por adelantado</span>}
                   <span className={`ml-auto font-semibold ${monthRemaining === 0 ? 'text-red-500' : monthRemaining <= 1 ? 'text-amber-500' : 'text-green-600'}`}>{monthRemaining} disp.</span>
                 </div>
@@ -1667,17 +1667,17 @@ function NewReservationModal({ clients, reservations, contracts, defaultDate, de
     const contract = contracts.find(ct => ct.client_id === form.client_id && ct.status === 'active')
     if (!contract) return null
     const m = [1, 2, 3].find(k => form.date >= contract[`month${k}_start`] && form.date <= contract[`month${k}_end`])
-    if (!m || m >= 3) return null
-    const ns = contract[`month${m + 1}_start`]
-    const ne = contract[`month${m + 1}_end`]
-    const total = PACKAGES[selectedClient.package as keyof typeof PACKAGES].dayBlocks
+    // Mes siguiente del contrato, o Mes 1/3 de la renovación si la fecha cae en el Mes 3/3
+    const next = m ? nextQuotaMonth(contract, m, contracts) : null
+    if (!next) return null
+    const total = PACKAGES[next.package as keyof typeof PACKAGES].dayBlocks
     const used = reservations.filter(r => {
       if (r.client_id !== form.client_id || !countsAgainstQuota(r.date, r.slot)) return false
       const q = quotaDate(r)
-      return q >= ns && q <= ne
+      return q >= next.start && q <= next.end
     }).length
     const available = total - used
-    return available > 0 ? { nextMonth: m + 1, available, total } : null
+    return available > 0 ? { label: next.label, available, total } : null
   })()
   const willAdvance = !!advanceInfo && useAdvance
 
@@ -1720,8 +1720,8 @@ function NewReservationModal({ clients, reservations, contracts, defaultDate, de
             <span className="text-slate-500">Cargo adicional de <strong>${extraBlockPrice.toFixed(2)}</strong> para el cliente.</span>
           </button>
           <button type="button" onClick={() => setUseAdvance(true)} className={`w-full text-left rounded-xl border p-2.5 text-xs ${useAdvance ? 'border-purple-500 bg-purple-50' : 'border-slate-200 hover:border-purple-300'}`}>
-            <span className="font-semibold text-slate-700 block">⏩ Usar un turno del Mes {advanceInfo.nextMonth}/3</span>
-            <span className="text-slate-500">Sin costo extra. Le quedarán {advanceInfo.available - 1} de {advanceInfo.total} disponibles al iniciar el Mes {advanceInfo.nextMonth}/3.</span>
+            <span className="font-semibold text-slate-700 block">⏩ Usar un turno del {advanceInfo.label}</span>
+            <span className="text-slate-500">Sin costo extra. Le quedarán {advanceInfo.available - 1} de {advanceInfo.total} disponibles al iniciar el {advanceInfo.label}.</span>
           </button>
         </div>
       )}
@@ -1739,7 +1739,7 @@ function NewReservationModal({ clients, reservations, contracts, defaultDate, de
         <button
           onClick={() => onSave({ ...form, is_extra: isExtraBlock && !willAdvance, use_next_month: willAdvance, is_admin_booking: true })}
           className={`flex-[2] sm:flex-none px-4 py-2.5 sm:py-2 text-sm text-white rounded-lg ${willAdvance ? 'bg-purple-600 hover:bg-purple-700' : isExtraBlock ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'}`}>
-          {willAdvance ? `⏩ Confirmar (Mes ${advanceInfo!.nextMonth}/3)` : isExtraBlock ? '⚠️ Confirmar bloque extra' : 'Confirmar'}
+          {willAdvance ? '⏩ Confirmar turno adelantado' : isExtraBlock ? '⚠️ Confirmar bloque extra' : 'Confirmar'}
         </button>
       </div>
     </Modal>

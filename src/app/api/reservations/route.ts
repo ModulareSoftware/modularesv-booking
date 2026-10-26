@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase, PACKAGES, getVigencyEnd, fmtDate, quotaDate } from '@/lib/supabase'
+import { supabase, PACKAGES, getVigencyEnd, fmtDate, quotaDate, nextQuotaMonth } from '@/lib/supabase'
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -118,19 +118,24 @@ export async function POST(req: NextRequest) {
       if (!client.allow_advance) {
         return NextResponse.json({ error: 'Este cliente no tiene habilitado adelantar turnos del mes siguiente' }, { status: 403 })
       }
-      if (!contract || !monthNum || monthNum >= 3) {
-        return NextResponse.json({ error: 'No hay un mes siguiente en el contrato del cual adelantar turnos' }, { status: 400 })
+      // Mes siguiente del contrato, o Mes 1/3 de la renovación si se está en el Mes 3/3
+      const next = contract && monthNum ? nextQuotaMonth(contract, monthNum, clientContracts || []) : null
+      if (!next) {
+        return NextResponse.json({
+          error: monthNum === 3
+            ? 'Para adelantar un turno en el Mes 3/3 el contrato debe estar renovado'
+            : 'No hay un mes siguiente en el contrato del cual adelantar turnos'
+        }, { status: 400 })
       }
       if (usedQuota < total) {
         return NextResponse.json({ error: 'Aún tienes bloques disponibles en este mes; usa esos primero' }, { status: 400 })
       }
-      const nextStart = contract[`month${monthNum + 1}_start`]
-      const nextEnd   = contract[`month${monthNum + 1}_end`]
-      const nextUsed  = countIn(nextStart, nextEnd)
-      if (nextUsed >= total) {
-        return NextResponse.json({ error: `El mes siguiente ya no tiene bloques disponibles para adelantar (${nextUsed}/${total})` }, { status: 400 })
+      const nextTotal = PACKAGES[next.package as keyof typeof PACKAGES].dayBlocks
+      const nextUsed  = countIn(next.start, next.end)
+      if (nextUsed >= nextTotal) {
+        return NextResponse.json({ error: `El ${next.label} ya no tiene bloques disponibles para adelantar (${nextUsed}/${nextTotal})` }, { status: 400 })
       }
-      advanceMonthStart = nextStart
+      advanceMonthStart = next.start
     } else if (usedQuota >= total && !body.is_extra) {
       return NextResponse.json({
         error: `Sin bloques disponibles (${usedQuota}/${total} usados este mes)`

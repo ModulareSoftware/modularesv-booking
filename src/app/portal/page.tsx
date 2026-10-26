@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { supabase, Client, Reservation, PACKAGES, SLOTS, fmtDate, daysLeft, getVigencyEnd, ADMIN_EMAIL, isSunday, countsAgainstQuota, displayName, fmt$, DEPOSIT_STATUS, quotaDate, RENEWAL_WINDOW_DAYS, daysUntil, fmtShort, CONTRACT_STATUS, Package } from '@/lib/supabase'
+import { supabase, Client, Reservation, PACKAGES, SLOTS, fmtDate, daysLeft, getVigencyEnd, ADMIN_EMAIL, isSunday, countsAgainstQuota, displayName, fmt$, DEPOSIT_STATUS, quotaDate, nextQuotaMonth, RENEWAL_WINDOW_DAYS, daysUntil, fmtShort, CONTRACT_STATUS, Package } from '@/lib/supabase'
 import { BillHeader, BillLine } from '@/components/BillLine'
 import InstallPrompt from '@/components/InstallPrompt'
 
@@ -295,10 +295,12 @@ const pkgStatus = selectedBillingMonth?.package_status || 'pendiente'
 
   // Adelantar turno del mes siguiente (solo clientes habilitados)
   const dateContractMonth = contract ? ([1, 2, 3].find(m => date >= contract[`month${m}_start`] && date <= contract[`month${m}_end`]) || null) : null
-  const nextMonthNum = dateContractMonth && dateContractMonth < 3 ? dateContractMonth + 1 : null
-  const nextMonthAvailable = nextMonthNum ? Math.max(0, total - reservations.filter(r => {
+  // Mes siguiente del contrato, o Mes 1/3 de la renovación si la fecha cae en el Mes 3/3
+  const nextInfo = dateContractMonth ? nextQuotaMonth(contract, dateContractMonth, allContracts) : null
+  const nextTotal = nextInfo ? PACKAGES[nextInfo.package].dayBlocks : 0
+  const nextMonthAvailable = nextInfo ? Math.max(0, nextTotal - reservations.filter(r => {
     const q = quotaDate(r)
-    return countsAgainstQuota(r.date, r.slot) && q >= contract[`month${nextMonthNum}_start`] && q <= contract[`month${nextMonthNum}_end`]
+    return countsAgainstQuota(r.date, r.slot) && q >= nextInfo.start && q <= nextInfo.end
   }).length) : 0
   const canAdvance = !!client.allow_advance && isExtraBlock && nextMonthAvailable > 0
   const willAdvance = canAdvance && useAdvance
@@ -548,8 +550,8 @@ const pkgStatus = selectedBillingMonth?.package_status || 'pendiente'
                     <span className="text-slate-500">Se aplicará un cargo adicional de <strong>{fmt$(extraBlockPrice)}</strong>+IVA.</span>
                   </button>
                   <button type="button" onClick={() => setUseAdvance(true)} className={`w-full text-left rounded-xl border p-2.5 text-xs transition-all ${useAdvance ? 'border-purple-500 bg-purple-50' : 'border-slate-200 hover:border-purple-300'}`}>
-                    <span className="font-semibold text-slate-700 block">⏩ Usar un turno del Mes {nextMonthNum}/3</span>
-                    <span className="text-slate-500">Sin costo extra. Se descontará del próximo mes: tendrás {nextMonthAvailable - 1} de {total} disponibles al iniciar el Mes {nextMonthNum}/3.</span>
+                    <span className="font-semibold text-slate-700 block">⏩ Usar un turno del {nextInfo?.label}</span>
+                    <span className="text-slate-500">Sin costo extra. Se descontará del próximo mes: tendrás {nextMonthAvailable - 1} de {nextTotal} disponibles al iniciar el {nextInfo?.label}.</span>
                   </button>
                 </div>
               )}
