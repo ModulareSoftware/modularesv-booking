@@ -295,7 +295,7 @@ const pkgStatus = selectedBillingMonth?.package_status || 'pendiente'
 
   // Adelantar turno del mes siguiente (solo clientes habilitados)
   const dateContractMonth = contract ? ([1, 2, 3].find(m => date >= contract[`month${m}_start`] && date <= contract[`month${m}_end`]) || null) : null
-  // Mes siguiente del contrato, o Mes 1/3 de la renovación si la fecha cae en el Mes 3/3
+  // Solo el mes siguiente del mismo contrato (en el Mes 3/3 se cobra como extra)
   const nextInfo = dateContractMonth ? nextQuotaMonth(contract, dateContractMonth, allContracts) : null
   const nextTotal = nextInfo ? PACKAGES[nextInfo.package].dayBlocks : 0
   const nextMonthAvailable = nextInfo ? Math.max(0, nextTotal - reservations.filter(r => {

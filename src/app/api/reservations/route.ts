@@ -118,12 +118,12 @@ export async function POST(req: NextRequest) {
       if (!client.allow_advance) {
         return NextResponse.json({ error: 'Este cliente no tiene habilitado adelantar turnos del mes siguiente' }, { status: 403 })
       }
-      // Mes siguiente del contrato, o Mes 1/3 de la renovación si se está en el Mes 3/3
+      // Solo el mes siguiente del mismo contrato (en el Mes 3/3 no se adelanta de la renovación)
       const next = contract && monthNum ? nextQuotaMonth(contract, monthNum, clientContracts || []) : null
       if (!next) {
         return NextResponse.json({
           error: monthNum === 3
-            ? 'Para adelantar un turno en el Mes 3/3 el contrato debe estar renovado'
+            ? 'En el último mes del contrato no se pueden adelantar turnos; este bloque se cobra como extra'
             : 'No hay un mes siguiente en el contrato del cual adelantar turnos'
         }, { status: 400 })
       }

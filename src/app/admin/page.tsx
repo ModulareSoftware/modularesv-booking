@@ -1667,7 +1667,7 @@ function NewReservationModal({ clients, reservations, contracts, defaultDate, de
     const contract = contracts.find(ct => ct.client_id === form.client_id && ct.status === 'active')
     if (!contract) return null
     const m = [1, 2, 3].find(k => form.date >= contract[`month${k}_start`] && form.date <= contract[`month${k}_end`])
-    // Mes siguiente del contrato, o Mes 1/3 de la renovación si la fecha cae en el Mes 3/3
+    // Solo el mes siguiente del mismo contrato (en el Mes 3/3 se cobra como extra)
     const next = m ? nextQuotaMonth(contract, m, contracts) : null
     if (!next) return null
     const total = PACKAGES[next.package as keyof typeof PACKAGES].dayBlocks

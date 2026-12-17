@@ -94,28 +94,19 @@ export function quotaDate(r: { date: string; advance_month_start?: string | null
 }
 
 // Mes del cual se puede adelantar un turno estando en el mes `monthNum` de `contract`:
-// el siguiente mes del mismo contrato, o el Mes 1/3 de su renovación si se está en el Mes 3/3.
+// solo el siguiente mes del MISMO contrato. En el Mes 3/3 no se puede adelantar
+// de la renovación: los bloques adicionales se cobran como extra.
 export function nextQuotaMonth(
   contract: any,
   monthNum: number,
-  contracts: any[]
+  _contracts?: any[]
 ): { start: string; end: string; package: Package; label: string } | null {
-  if (!contract || !monthNum) return null
-  if (monthNum < 3) {
-    return {
-      start: contract[`month${monthNum + 1}_start`],
-      end:   contract[`month${monthNum + 1}_end`],
-      package: contract.package,
-      label: `Mes ${monthNum + 1}/3`,
-    }
-  }
-  const renewal = (contracts || []).find((c: any) => c.previous_contract_id === contract.id && c.status !== 'cancelled')
-  if (!renewal) return null
+  if (!contract || !monthNum || monthNum >= 3) return null
   return {
-    start: renewal.month1_start,
-    end:   renewal.month1_end,
-    package: renewal.package,
-    label: `Mes 1/3 de la renovación (${renewal.contract_number})`,
+    start: contract[`month${monthNum + 1}_start`],
+    end:   contract[`month${monthNum + 1}_end`],
+    package: contract.package,
+    label: `Mes ${monthNum + 1}/3`,
   }
 }
 
